@@ -37,6 +37,7 @@ const DEFAULTS = {
   meander: 0.4, // how much they weave in lazy S-curves
   wander: 0.6, // how quickly each koi's own direction drifts
   foodRange: 200, // how close (px) a koi must be to notice food
+  maxFood: 0, // if set, the most pellets afloat at once: clicks drop nothing more until some are eaten
   tailBeat: 1, // how fast and wide the tail swishes
 };
 
@@ -139,7 +140,9 @@ export const koi = {
   // A click drops a scatter of food pellets, each landing with a ripple.
   tap(x, y, flock) {
     const food = pantry(flock);
-    const n = 7 + Math.floor(Math.random() * 5);
+    const cap = flock.tuning.maxFood;
+    let n = 7 + Math.floor(Math.random() * 5);
+    if (cap) n = Math.min(n, cap - food.length); // a full pond takes no more food
     for (let i = 0; i < n; i++) {
       const a = rand(0, TAU);
       const r = 70 * Math.sqrt(Math.random());

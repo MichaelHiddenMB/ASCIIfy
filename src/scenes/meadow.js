@@ -113,7 +113,7 @@ export function createMeadow({ density = 1, flowers: flowerAmount = 1, pond = tr
     water = new Water({ deep: [8, 30, 36], shallow: [40, 102, 108], glint: [214, 226, 216], light: { x: 0.62, y: 0.3, z: 0.8 }, breeze: 0.45 });
     ground = new GroundMix(grass, water, pondShape);
     // A few smaller koi that stay near the surface (less fading into the meadow-green haze).
-    koiTuning = { ...koi.defaults, trail: 0, fog: 0.3, farthest: 0.55, foodRange: 160 };
+    koiTuning = { ...koi.defaults, trail: 0, fog: 0.3, farthest: 0.55, foodRange: 160, maxFood: 20 };
     koiFlock = new Flock(koi, koiTuning, Math.round(KOI_PER_POND * density));
     // Instead of the screen's edges, the koi turn back as they get near the shore.
     koiFlock.keepIn = (f) => ({ angle: Math.atan2(P.cy - f.y, P.cx - f.x), push: smoothstep(0.6, 0.92, pondShape(f.x, f.y)) });
@@ -384,12 +384,14 @@ export function createMeadow({ density = 1, flowers: flowerAmount = 1, pond = tr
         for (const e of koiFlock.events) water.disturb(e.x, e.y, e.amount * 1.4, 1.2);
         koiFlock.events.length = 0;
         for (const f of koiFlock.creatures) if (f.depth > 0.75) water.disturb(f.nodes[0], f.nodes[1], 0.04 * (f.depth - 0.75), 1);
-        // Floating food bobs on the ripples.
-        for (const p of koi.food(koiFlock)) {
+        // Floating food bobs on the ripples. Any pellet the waves wash ashore is gone.
+        const food = koi.food(koiFlock);
+        for (const p of food) {
           const s = water.slopeAt(p.x, p.y);
           p.vx -= s.x * 900 * dt;
           p.vy -= s.y * 900 * dt;
         }
+        for (let i = food.length - 1; i >= 0; i--) if (pondShape(food[i].x, food[i].y) > 0.96) food.splice(i, 1);
         // Now and then something touches the water.
         nextDrop -= dt;
         if (nextDrop <= 0) {
@@ -465,9 +467,7 @@ export function createMeadow({ density = 1, flowers: flowerAmount = 1, pond = tr
 
     tap(x, y) {
       if (koiFlock && pondShape(x, y) < 1) {
-        koiFlock.startle(x, y); // drops food for the koi (see koi.tap)
-        const food = koi.food(koiFlock);
-        for (let i = food.length - 1; i >= 0; i--) if (pondShape(food[i].x, food[i].y) > 0.96) food.splice(i, 1); // no food on the grass
+        koiFlock.startle(x, y); // drops food for the koi (see koi.tap); step() clears any that lands on the grass
         water.disturb(x, y, 1, 1.4);
       } else {
         grass.puff(x, y, 1, 7);
