@@ -444,7 +444,9 @@ body[data-scene="beach"] #google-links {
   scrollbar-color: var(--line) transparent;
 }
 
-/* Every row: a > in the margin while you're on it, the name, then the control. */
+/* Every row: a > in the margin while you're on it, the name, then the control. "On it" means
+   the mouse is over it, or you've moved to it with the keyboard (:focus-visible). Plain
+   :focus-within would also match after a click, leaving the > stuck on the last row clicked. */
 #settings-form label {
   position: relative;
   display: grid;
@@ -454,8 +456,8 @@ body[data-scene="beach"] #google-links {
   cursor: pointer;
 }
 #settings-form label:hover,
-#settings-form label:focus-within { color: #fff; }
-#settings-form label:focus-within::before,
+#settings-form label:has(:focus-visible) { color: #fff; }
+#settings-form label:has(:focus-visible)::before,
 #settings-form label:hover::before {
   content: ">";
   position: absolute;
