@@ -21,12 +21,15 @@
 //   - Water reflects more when you look across it than when you look down into it (the
 //     "Fresnel effect"): near the far shore the reflection is almost as bright as the sky,
 //     at the bottom of the screen it fades into the dark water.
+// The mouse and clicks make real ripples too: a wave simulation (water.js, set by the scene as
+// `this.water`) whose slopes are added to the waves' shift, and whose crests get characters.
 // The characters are mirrored too, flipped upside down (/ becomes \, ^ becomes v), and
 // dimmer: the mountains, the aurora's rays and the brighter stars. A few faint dashes mark
 // the crests of the little waves.
 import { Aurora } from './aurora.js';
 import { clamp, hash3 } from './math.js';
 import { noise2 } from './noise.js';
+import { lineGlyph } from './renderer.js';
 
 const SKY_TOP = [3, 6, 16];
 const SKY_LOW = [18, 30, 52];
@@ -170,6 +173,7 @@ export class NightLake {
   // The lake: the mirrored sky (see THE REFLECTIONS at the top).
   reflect(t) {
     const { cols, rows, hr, rgba, glyph, glyphColor, land, light, ray, from, seed } = this;
+    const h = this.water && this.water.cols === cols ? this.water.h : null;
     const sum = [0, 0, 0];
     const lakeRows = rows - hr;
     for (let r = hr; r < rows; r++) {
@@ -185,8 +189,17 @@ export class NightLake {
         const i = r * cols + c, o = i * 4;
         // The waves' slope here, from noise laid out in perspective across the water.
         const wx = ((c + 0.5 - cols / 2) / cols) * far * 9;
-        const dx = (noise2(wx + t * 0.1, wz, seed + 40) - 0.5) * 2 * shiftX;
-        const dy = (noise2(wx - t * 0.07, wz + 7.3, seed + 41) - 0.5) * 2 * shiftY;
+        let dx = (noise2(wx + t * 0.1, wz, seed + 40) - 0.5) * 2 * shiftX;
+        let dy = (noise2(wx - t * 0.07, wz + 7.3, seed + 41) - 0.5) * 2 * shiftY;
+        // Ripples from the mouse: their slope tilts the mirror much further.
+        let gx = 0, gy = 0;
+        if (h && r > hr && r < rows - 1 && c > 0 && c < cols - 1) {
+          gx = (h[i + 1] - h[i - 1]) * 0.5;
+          gy = (h[i + cols] - h[i - cols]) * 0.5;
+          dx += gx * 9;
+          dy += gy * 5;
+        }
+        const ripple = Math.hypot(gx, gy);
         const sx = c + dx, sy = mirror + dy;
         sum[0] = sum[1] = sum[2] = 0;
         this.sampleAbove(sx, sy, sum);
@@ -195,7 +208,8 @@ export class NightLake {
         const f = (r - hr + 0.5) / lakeRows;
         for (let k = 0; k < 3; k++) {
           const water = LAKE_FAR[k] + (LAKE_NEAR[k] - LAKE_FAR[k]) * f;
-          rgba[o + k] = water * (1 - reflects) + (sum[k] / 3) * reflects * TINT[k];
+          // A ripple's face tilted toward you catches a little more of the sky's light.
+          rgba[o + k] = (water * (1 - reflects) + (sum[k] / 3) * reflects * TINT[k]) * (1 + clamp(-gy * 2.5, -0.25, 0.4));
         }
         rgba[o + 3] = 255;
 
@@ -210,6 +224,10 @@ export class NightLake {
           g = FLIP.get(land.glyph[j]) ?? land.glyph[j];
           const ink = land.ink[j];
           gc = packStep((ink >>> 16) * dim * TINT[0], ((ink >>> 8) & 255) * dim * TINT[1], (ink & 255) * dim);
+        } else if (ripple > 0.045) {
+          g = lineGlyph(Math.atan2(gy * 2.2, gx) + Math.PI / 2).charCodeAt(0); // a ripple's crest
+          const k = 1.3 + clamp(ripple * 3, 0, 0.8);
+          gc = packStep(rgba[o] * k + 16, rgba[o + 1] * k + 22, rgba[o + 2] * k + 30);
         } else if (glyph[j] && light[j] > 0.3 && ray[j] > 0.4) {
           g = FLIP.get(glyph[j]) ?? glyph[j]; // the aurora's rays
           const gcol = glyphColor[j];
