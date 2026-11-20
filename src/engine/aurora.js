@@ -32,9 +32,9 @@ export class Aurora {
     // tall: curtain height (fraction of the screen); fold: how many bends across the screen;
     // drift: how fast the bends move; power: brightness.
     this.curtains = [
-      { base: 0.27, wave: 0.07, tall: 0.17, fold: 1.4, drift: 0.018, power: 1, seed: seed + 10 },
-      { base: 0.15, wave: 0.05, tall: 0.12, fold: 2.1, drift: -0.012, power: 0.65, seed: seed + 20 },
-      { base: 0.4, wave: 0.05, tall: 0.15, fold: 1.1, drift: 0.01, power: 0.5, seed: seed + 30 },
+      { base: 0.33, wave: 0.07, tall: 0.17, fold: 1.4, drift: 0.018, power: 1, seed: seed + 10 },
+      { base: 0.19, wave: 0.05, tall: 0.12, fold: 2.1, drift: -0.012, power: 0.65, seed: seed + 20 },
+      { base: 0.45, wave: 0.05, tall: 0.15, fold: 1.1, drift: 0.01, power: 0.75, seed: seed + 30 },
     ];
     this.cols = 0;
   }
@@ -61,8 +61,8 @@ export class Aurora {
         const edge = H * (k.base
           + k.wave * (2 * noise1(u * k.fold * 2 + t * k.drift, k.seed) - 1)
           + k.wave * 0.45 * (2 * noise1(u * k.fold * 5.3 - t * k.drift * 2.2, k.seed + 1) - 1));
-        // Stretches where the curtain is bright or fades out, slowly changing.
-        const patch = smoothstep(0.22, 0.72, noise1(u * 2.6 + t * 0.017, k.seed + 2));
+        // Stretches where the curtain is bright or fades to a faint glow, slowly changing.
+        const patch = 0.18 + 0.82 * smoothstep(0.22, 0.72, noise1(u * 2.6 + t * 0.017, k.seed + 2));
         // A surge of light running along the curtain.
         const surge = 0.7 + 0.3 * Math.sin(u * 13 - t * 0.55 + k.seed);
         // The rays: fine noise across the columns, sliding sideways and flickering.

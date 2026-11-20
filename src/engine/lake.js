@@ -7,14 +7,37 @@
 // Under the mountains it paints the mountain's own color (tinted by the aurora's light the same
 // way mountains.js tints the solid cells), so the thin gaps between cells don't show sky.
 // Below the horizon is the lake.
+//
+// THE REFLECTIONS. Still water is a mirror: a spot on the lake shows the bit of sky (or
+// mountain) as far ABOVE the shoreline as the spot is below it. So each cell of the lake looks
+// up its mirror cell in the sky's colors and paints that. Three things make it look like real
+// water rather than glass:
+//   - Small waves tilt the surface, so each cell actually shows a spot a little to one side or
+//     up or down from its mirror cell. That shift drifts slowly (it's noise, see noise.js), so
+//     the reflection wobbles. The waves are seen in perspective: near the far shore they're far
+//     away and tiny, close to you they're bigger, so the shift grows toward the bottom.
+//   - Ripples smear a reflection downward into streaks, so each cell blends a few samples
+//     above and below its mirror spot, spread wider closer to you.
+//   - Water reflects more when you look across it than when you look down into it (the
+//     "Fresnel effect"): near the far shore the reflection is almost as bright as the sky,
+//     at the bottom of the screen it fades into the dark water.
+// The characters are mirrored too, flipped upside down (/ becomes \, ^ becomes v), and
+// dimmer: the mountains, the aurora's rays and the brighter stars. A few faint dashes mark
+// the crests of the little waves.
 import { Aurora } from './aurora.js';
 import { clamp, hash3 } from './math.js';
+import { noise2 } from './noise.js';
 
 const SKY_TOP = [3, 6, 16];
 const SKY_LOW = [18, 30, 52];
 const LAKE_FAR = [8, 16, 28]; // the water near the far shore
 const LAKE_NEAR = [3, 8, 15]; // the water at the bottom of the screen
 const STAR_COLORS = [[236, 240, 255], [210, 224, 255], [255, 240, 214]];
+const TINT = [0.8, 0.9, 1]; // cold water soaks up a little red from what it reflects
+
+// A character turned upside down, as seen in a reflection.
+const FLIP = new Map([['/', '\\'], ['\\', '/'], ['^', 'v'], ['A', 'V'], ['_', '-'], ["'", '.'], ['.', "'"], ['|', '|'], [':', ':'], ['#', '#'], ['%', '%'], ['-', '-'], ['*', '*'], ['+', '+']]
+  .map(([a, b]) => [a.charCodeAt(0), b.charCodeAt(0)]));
 
 const pack = (r, g, b) => (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255);
 // Rounds a color to steps of 8, so characters can be drawn in batches of the same color
@@ -45,6 +68,21 @@ export class NightLake {
     this.above = new Float32Array(n * 3); // the sky's colors, before they're turned into pixels
     this.light = new Float32Array(n); // how bright the aurora is in each cell
     this.ray = new Float32Array(n); // how strong its rays are in each cell
+    this.from = new Int32Array(n).fill(-1); // for each lake cell, the sky cell it reflects (after the waves)
+  }
+
+  // The sky's color at a point between cells (blending the four cells around it), into out[0..2].
+  sampleAbove(x, y, out) {
+    const { cols, hr, above } = this;
+    x = clamp(x, 0, cols - 1.001);
+    y = clamp(y, 0, hr - 1.001);
+    const c = x | 0, r = y | 0, fx = x - c, fy = y - r;
+    const i = (r * cols + c) * 3, j = i + cols * 3;
+    for (let k = 0; k < 3; k++) {
+      const top = above[i + k] + (above[i + 3 + k] - above[i + k]) * fx;
+      const bottom = above[j + k] + (above[j + 3 + k] - above[j + k]) * fx;
+      out[k] += top + (bottom - top) * fy;
+    }
   }
 
   // Light the aurora casts down on the land, per column ([r, g, b] triples).
@@ -126,15 +164,67 @@ export class NightLake {
       glyphColor[s.i] = packStep(s.color[0] * k, s.color[1] * k, s.color[2] * k);
     }
 
-    // The lake (for now): dark water, a little lighter toward the far shore.
+    this.reflect(t);
+  }
+
+  // The lake: the mirrored sky (see THE REFLECTIONS at the top).
+  reflect(t) {
+    const { cols, rows, hr, rgba, glyph, glyphColor, land, light, ray, from, seed } = this;
+    const sum = [0, 0, 0];
+    const lakeRows = rows - hr;
     for (let r = hr; r < rows; r++) {
-      const f = (r - hr + 0.5) / (rows - hr);
+      const p = (r - hr + 0.5) / lakeRows; // 0 at the far shore, 1 at the bottom of the screen
+      // Perspective: how far away this row of water is (large near the far shore).
+      const far = 1 / (p + 0.05);
+      const shiftX = 0.25 + 2.4 * p, shiftY = 0.15 + 1.4 * p; // how far the waves move the image, in cells
+      const smear = 0.4 + 2.2 * p; // how far the streaks reach, in rows
+      const reflects = 0.9 - 0.36 * p; // the Fresnel effect: less reflection close up
+      const mirror = 2 * hr - 1 - r; // the sky row straight above, as far over the shore as we are below it
+      const wz = far * 5 + t * 0.45; // waves roll in toward you
       for (let c = 0; c < cols; c++) {
-        const o = (r * cols + c) * 4;
-        rgba[o] = LAKE_FAR[0] + (LAKE_NEAR[0] - LAKE_FAR[0]) * f;
-        rgba[o + 1] = LAKE_FAR[1] + (LAKE_NEAR[1] - LAKE_FAR[1]) * f;
-        rgba[o + 2] = LAKE_FAR[2] + (LAKE_NEAR[2] - LAKE_FAR[2]) * f;
+        const i = r * cols + c, o = i * 4;
+        // The waves' slope here, from noise laid out in perspective across the water.
+        const wx = ((c + 0.5 - cols / 2) / cols) * far * 9;
+        const dx = (noise2(wx + t * 0.1, wz, seed + 40) - 0.5) * 2 * shiftX;
+        const dy = (noise2(wx - t * 0.07, wz + 7.3, seed + 41) - 0.5) * 2 * shiftY;
+        const sx = c + dx, sy = mirror + dy;
+        sum[0] = sum[1] = sum[2] = 0;
+        this.sampleAbove(sx, sy, sum);
+        this.sampleAbove(sx, sy - smear * 0.5, sum);
+        this.sampleAbove(sx, sy + smear, sum);
+        const f = (r - hr + 0.5) / lakeRows;
+        for (let k = 0; k < 3; k++) {
+          const water = LAKE_FAR[k] + (LAKE_NEAR[k] - LAKE_FAR[k]) * f;
+          rgba[o + k] = water * (1 - reflects) + (sum[k] / 3) * reflects * TINT[k];
+        }
         rgba[o + 3] = 255;
+
+        // Characters: whatever's at the mirrored cell, flipped and dimmed.
+        const sc = clamp(Math.round(sx), 0, cols - 1), sr = clamp(Math.round(sy), 0, hr - 1);
+        const j = sr * cols + sc;
+        from[i] = j;
+        const crest = noise2(wx * 2.2 - t * 0.05, wz * 1.8 + 3.1, seed + 42);
+        const dim = reflects * 0.75;
+        let g = 0, gc = 0;
+        if (land.kind[j] && land.glyph[j] !== 32) {
+          g = FLIP.get(land.glyph[j]) ?? land.glyph[j];
+          const ink = land.ink[j];
+          gc = packStep((ink >>> 16) * dim * TINT[0], ((ink >>> 8) & 255) * dim * TINT[1], (ink & 255) * dim);
+        } else if (glyph[j] && light[j] > 0.3 && ray[j] > 0.4) {
+          g = FLIP.get(glyph[j]) ?? glyph[j]; // the aurora's rays
+          const gcol = glyphColor[j];
+          gc = packStep((gcol >>> 16) * dim, ((gcol >>> 8) & 255) * dim, (gcol & 255) * dim);
+        } else if (crest > 0.74 - 0.08 * p && hash3(c, r, (t * 0.8) | 0) < 0.5) {
+          g = (crest > 0.8 ? '~' : '-').charCodeAt(0); // the crest of a little wave catching the light
+          const k = 1.25 + 0.4 * p;
+          gc = packStep(rgba[o] * k + 10, rgba[o + 1] * k + 14, rgba[o + 2] * k + 20);
+        } else if (glyph[j] && p < 0.6 && hash3(c, r, seed) < 0.7) {
+          g = glyph[j]; // a star, if the water's calm enough here to show it
+          const gcol = glyphColor[j];
+          gc = packStep((gcol >>> 16) * dim * 0.8, ((gcol >>> 8) & 255) * dim * 0.8, (gcol & 255) * dim * 0.8);
+        }
+        glyph[i] = g;
+        glyphColor[i] = gc;
       }
     }
   }

@@ -28,7 +28,7 @@ export const SKY = 0, FAR = 1, NEAR = 2, FOREST = 3, BANK = 4;
 const FAR_LIT = [118, 134, 166], FAR_SHADE = [48, 60, 92], FAR_ROCK = [34, 40, 58];
 const NEAR_LIT = [138, 152, 180], NEAR_SHADE = [44, 54, 80], NEAR_ROCK = [22, 26, 36];
 const PINE = [9, 18, 20], PINE_INK = [34, 62, 56], PINE_SNOW = [96, 118, 140];
-const BANK_FILL = [118, 134, 162], BANK_INK = [176, 192, 214];
+const BANK_FILL = [84, 98, 124], BANK_INK = [150, 166, 192];
 const HAZE = [24, 36, 60]; // the color of the air low down between the ranges
 
 const pack = (r, g, b) => (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255);
