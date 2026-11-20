@@ -1,48 +1,51 @@
-// The winter scene's scenery: a bay. Snowy mountains along the far shore, and big mountains
-// on both sides that come down to the water, wrapping around it, with pines along the shore.
+// The winter scene's scenery: a mountain lake in a valley, seen from the side. From back to
+// front:
+//   - a bright, snowy massif in the distance, framed in the middle of the valley, with low,
+//     hazy peaks either side of it
+//   - two steep, dark slopes, one from each side of the screen, coming down to the water in
+//     a V, forested along their feet, with faint snow in their gullies
+//   - a thin line of trees along the far shore, with mist lying over it and over the foot of
+//     the distant mountains
+//   - a few tall pines standing in front of everything at the edges of the screen
+// The shoreline is a straight line across: `shore` (the first row of water in each column) is
+// the same everywhere.
 //
-// THE BAY. The shoreline isn't one straight line: in the middle of the screen the water reaches
-// all the way back to the far shore, and toward each side the shore sweeps down and toward
-// you, so the side mountains stand in the water's edge in the foreground. Each column of the
-// screen remembers where its water starts (`shore`). The two sides are a little different
-// each time, so the bay isn't perfectly symmetrical.
-//
-// THE SHAPE. Each range is a skyline: for every column across the screen, how high the
-// mountains reach there. It comes from "ridged" noise: ordinary noise (smooth random hills,
-// see noise.js) folded over at its middle value, so its rounded tops turn into sharp creases.
+// THE SHAPES. Each layer is a skyline: for every column across the screen, how high it reaches.
+// The mountains' skylines come from "ridged" noise: ordinary noise (smooth random hills, see
+// noise.js) folded over at its middle value, so its rounded tops turn into sharp creases.
 // Stacking a few layers of that, each finer than the last, gives jagged peaks with smaller
-// bumps along their ridges. The far range is taller and paler (seen through more air); the
-// near range is lower, darker and closer. Both dip a little in the middle of the screen, so
-// the clock sits over a valley instead of on top of a peak. The side mountains are nearest of
-// all: the biggest, with the most contrast and no haze, forested low down.
+// bumps along their ridges. The massif's height is shaped by a bell curve, so it's tall in the
+// middle of the valley and low at its sides; each slope's height falls from the edge of the
+// screen to where it meets the water.
 //
 // THE LIGHT. The light comes from the upper left. A slope that rises toward the right faces
 // left, into the light, so its snow is bright; a slope falling to the right is in shadow.
 // We tell which by comparing the skyline a little to the left and a little to the right of a
 // cell. Deeper down the mountain we compare points further apart, so the shading follows the
-// big shapes of the mountain rather than every small bump on its ridge. Streaks of noise then
-// carve gullies and ribs of bare rock into the snow.
+// big shapes of the mountain rather than every small bump on its ridge.
 //
-// It's all worked out once per window size and kept: for each cell, what it is (sky, far
-// range, near range or forest), its colors and its character. Every frame the scene draws
-// the land as solid cells, adding a little light from the sky to the snow (see drawLand).
+// It's all worked out once per window size and kept: for each cell, what it is, its colors and
+// its character. Every frame the scene draws the land as solid cells, adding a little light
+// from the sky to the snow (see drawLand). Most cells have no character at all, so the big
+// shapes read cleanly.
 import { clamp, hash3, smoothstep } from '../engine/math.js';
 import { noise1, noise2 } from '../engine/noise.js';
 
-export const SKY = 0, FAR = 1, NEAR = 2, FOREST = 3, BANK = 4, SIDE = 5;
+export const SKY = 0, FAR = 1, SLOPE = 2, FOREST = 3, PINE = 4;
 
 // Colors, as [red, green, blue].
-const FAR_LIT = [118, 134, 166], FAR_SHADE = [48, 60, 92], FAR_ROCK = [34, 40, 58];
-const NEAR_LIT = [138, 152, 180], NEAR_SHADE = [44, 54, 80], NEAR_ROCK = [22, 26, 36];
-const SIDE_LIT = [136, 150, 178], SIDE_SHADE = [40, 48, 72], SIDE_ROCK = [26, 30, 42];
-const PINE = [9, 18, 20], PINE_INK = [34, 62, 56], PINE_SNOW = [96, 118, 140];
-const BANK_FILL = [84, 98, 124], BANK_INK = [150, 166, 192];
-const HAZE = [24, 36, 60]; // the color of the air low down between the ranges
+const SNOW_LIT = [190, 204, 232], SNOW_SHADE = [66, 86, 134], SNOW_ROCK = [46, 58, 92];
+const SLOPE_LIT = [56, 70, 102], SLOPE_SHADE = [22, 30, 50], SLOPE_SNOW = [92, 108, 142];
+const FOREST_FILL = [11, 19, 30], FOREST_INK = [34, 54, 68], FOREST_TIP = [62, 84, 110];
+const PINE_FILL = [5, 9, 16], PINE_INK = [24, 38, 50];
+const HAZE = [40, 56, 92]; // the air between here and the far mountains
+const MIST = [118, 138, 176];
 
 const pack = (r, g, b) => (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255);
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const scale = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const code = (s) => s.charCodeAt(0);
+const BLANK = 32; // a space: a solid block with no character on it
 
 // Ridged noise: sharp peaks instead of round hills (see the note at the top). 0..1.
 function ridged(x, seed) {
@@ -57,9 +60,8 @@ function ridged(x, seed) {
   return sum / norm;
 }
 
-// Builds the scenery for a window of cols x rows cells. `hr` is the far shore's row: the first
-// row of water in the middle of the bay. Returns the per-cell arrays (see the note at the top)
-// and `shore`, the first row of water in each column.
+// Builds the scenery for a window of cols x rows cells. `hr` is the shoreline's row: the first
+// row of water. Returns the per-cell arrays (see the note at the top) and `shore`.
 export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
   const n = cols * rows;
   const kind = new Uint8Array(n);
@@ -69,136 +71,160 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
   const snow = new Float32Array(n); // how much light from the sky this cell catches (0..1)
   const cells = [];
   const yh = hr * ch; // the shoreline, in pixels
+  const r01 = (k) => hash3(k, 17, seed); // a repeatable random number for this seed
 
-  // The middle of the screen sits a little lower (see the note at the top).
-  const dip = (x, k) => 1 - k * Math.exp(-(((x / W - 0.5) / 0.2) ** 2));
-  const farScale = Math.max(W * 0.2, 240), nearScale = Math.max(W * 0.11, 150);
-  // The top of each range at x, as a y position in pixels.
-  const farTop = (x) => yh - H * (0.08 + 0.27 * ridged(x / farScale, seed)) * dip(x, 0.55);
-  const nearTop = (x) => yh - H * (0.03 + 0.11 * ridged(x / nearScale, seed + 50)) * dip(x, 0.4);
+  // Where the valley opens (a little off the middle, differently each time), how far each
+  // slope reaches toward it, and how tall each slope is at the edge of the screen.
+  const mid = 0.5 + (r01(1) - 0.5) * 0.12;
+  const leftEnd = mid - 0.05 - 0.05 * r01(2), rightEnd = mid + 0.05 + 0.05 * r01(3);
+  const leftTall = 0.38 + 0.12 * r01(4), rightTall = 0.3 + 0.12 * r01(5);
 
-  // The bay (see THE BAY above). `side(x)` is 0 over open water in the middle, rising to 1
-  // where the shore reaches the bottom of the screen; each side starts and climbs differently.
-  const left = { start: 0.2 + 0.07 * hash3(1, 2, seed), width: 0.17 + 0.07 * hash3(3, 4, seed) };
-  const right = { start: 0.2 + 0.07 * hash3(5, 6, seed), width: 0.17 + 0.07 * hash3(7, 8, seed) };
-  const side = (x) => {
-    const u = x / W, b = u < 0.5 ? left : right;
-    return clamp((Math.abs(u - 0.5) - b.start) / b.width, 0, 1);
+  // The distant mountains: one big pyramid of a peak in the valley (a little to one side of its
+  // middle), with smaller jagged peaks around it, and low ones elsewhere.
+  const peak = mid + (r01(6) - 0.5) * 0.08;
+  const farTop = (x) => {
+    const u = x / W;
+    const pyramid = Math.max(0, 1 - Math.abs(u - peak) / 0.17) ** 1.15;
+    const bell = Math.exp(-(((u - mid) / 0.16) ** 2));
+    return yh - H * (0.05 + 0.04 * ridged(x / Math.max(W * 0.08, 110), seed + 5)
+      + 0.24 * pyramid * (0.8 + 0.3 * ridged(x / Math.max(W * 0.04, 60), seed))
+      + 0.1 * bell * ridged(x / Math.max(W * 0.06, 80), seed + 3) ** 1.5);
   };
-  // The shoreline: sweeping down toward the bottom at the sides, with small coves along it.
-  const shoreY = (x) => {
-    const s = side(x);
-    return yh + (H - yh + ch * 2) * s ** 1.5 + (noise1(x / (cw * 10), seed + 70) - 0.5) * ch * 3 * s;
+  // The slopes: high at the screen's edges, falling to the water at leftEnd / rightEnd, with a
+  // rough, ridged edge and a slight bulge (a shoulder) partway down.
+  const slopeScale = Math.max(W * 0.1, 140);
+  const slopeTop = (x) => {
+    const u = x / W;
+    let a, tall;
+    if (u < leftEnd) (a = u / leftEnd), (tall = leftTall);
+    else if (u > rightEnd) (a = (1 - u) / (1 - rightEnd)), (tall = rightTall);
+    else return Infinity;
+    const fall = (1 - a) ** 1.25 * (1 + 0.25 * Math.sin(Math.PI * a)); // 1 at the edge, 0 at the water
+    return yh - H * tall * fall * (0.85 + 0.3 * ridged(x / slopeScale, seed + 40)) - ch * 0.5;
   };
-  const sideScale = Math.max(W * 0.09, 120);
-  // The side mountains' tops: tallest at the edges of the screen. They always reach above the
-  // far shore, so nothing behind them shows through below it.
-  const sideTop = (x) => {
-    const s = side(x);
-    if (s <= 0) return Infinity;
-    return Math.min(yh - ch, shoreY(x) - H * (0.03 + 0.55 * s ** 1.1) * (0.7 + 0.45 * ridged(x / sideScale, seed + 80)));
+  // How far up the slopes the forest reaches: high near the screen's edges, low at the water.
+  const forestTop = (x) => {
+    const u = x / W;
+    const a = u < leftEnd ? u / leftEnd : u > rightEnd ? (1 - u) / (1 - rightEnd) : 1;
+    return yh - H * (0.035 + 0.13 * (1 - a) ** 1.4) * (0.8 + 0.4 * noise1(x / (cw * 12), seed + 60));
   };
-  const shore = new Int16Array(cols);
-  for (let c = 0; c < cols; c++) shore[c] = clamp(Math.round(shoreY((c + 0.5) * cw) / ch), hr, rows);
 
-  // The forest: a row of pines along the shore, thicker in some places than others, with a
-  // few gaps where the snowy bank meets the water.
-  const forestRows = new Int8Array(cols);
-  for (let c = 0; c < cols; c++) {
-    const thick = noise1(c * 0.045, seed + 90);
-    if (thick < 0.3) continue; // a gap
-    forestRows[c] = 1 + Math.round(smoothstep(0.3, 0.8, thick) * 2 + hash3(c, 0, seed) * 1.4);
+  // The tall pines at the edges: where each one stands and how big it is.
+  const pines = [];
+  for (const [from, to, tallest] of [[0, 0.07, 0.36], [0.92, 1, 0.48]]) {
+    const count = 2 + Math.floor(r01(10 + from * 10) * 2);
+    for (let k = 0; k < count; k++) {
+      const tall = H * tallest * (0.6 + 0.4 * hash3(k, 3, seed + from * 100));
+      pines.push({ x: W * (from + (to - from) * hash3(k, 4, seed + from * 100)), top: yh - tall, tall, wide: tall * 0.16 });
+    }
   }
+  // Is (x, y) inside a pine? A pine is a narrow cone made of tiers of drooping branches.
+  const inPine = (x, y) => {
+    for (const p of pines) {
+      const d = y - p.top;
+      if (d < 0 || d > p.tall) continue;
+      const f = d / p.tall;
+      const tier = (d / (p.tall / 8)) % 1; // each tier of branches widens toward its bottom
+      if (Math.abs(x - p.x) < p.wide * f * (0.55 + 0.45 * tier) + cw * 0.4) return true;
+    }
+    return false;
+  };
 
   for (let c = 0; c < cols; c++) {
     const x = (c + 0.5) * cw;
-    const tops = [farTop(x), nearTop(x), sideTop(x)];
-    const sy = shore[c] * ch; // where this column's water starts, in pixels
-    for (let r = 0; r < shore[c]; r++) {
+    const far = farTop(x), slope = slopeTop(x);
+    // The forest's top edge, a little ragged from column to column.
+    const woods = forestTop(x) - ch * 1.6 * hash3(c, 1, seed);
+    const inForest = (y) => y >= slope && y >= woods;
+    // A thin line of trees along the far shore, one or two cells tall.
+    const shoreTrees = 1 + (hash3(c, 9, seed) < 0.45 ? 1 : 0);
+    for (let r = 0; r < hr; r++) {
       const i = r * cols + c;
       const y = (r + 0.5) * ch;
-      const fromShore = shore[c] - 1 - r; // rows above the water: 0 is the row touching it
-      let what = SKY, top = 0, range = -1;
-      if (fromShore < forestRows[c]) what = FOREST;
-      else if (fromShore === 0) what = BANK;
-      else if (y >= tops[2]) (what = SIDE), (range = 2);
-      else if (y >= tops[1]) (what = NEAR), (range = 1);
-      else if (y >= tops[0]) (what = FAR), (range = 0);
+      const h = hash3(c, r, seed + 7);
+      const fromShore = hr - 1 - r; // rows above the water: 0 is the row touching it
+      let what = SKY;
+      if (inPine(x, y)) what = PINE;
+      else if (y >= slope) what = inForest(y) ? FOREST : SLOPE;
+      else if (fromShore < shoreTrees) what = FOREST;
+      else if (y >= far) what = FAR;
       if (what === SKY) continue;
       kind[i] = what;
       cells.push(i);
-      const h = hash3(c, r, seed + 7);
 
+      if (what === PINE) {
+        const isTop = !inPine(x, y - ch);
+        fill[i] = pack(...PINE_FILL);
+        glyph[i] = isTop ? code('^') : h < 0.3 ? code('A') : BLANK;
+        ink[i] = pack(...PINE_INK);
+        snow[i] = 0.05;
+        continue;
+      }
       if (what === FOREST) {
-        // Each column of forest is a pine: a pointed top, then branches down to the water.
-        const isTop = fromShore === forestRows[c] - 1;
-        fill[i] = pack(...PINE);
-        glyph[i] = code(isTop ? '^' : h < 0.5 ? 'A' : '^');
-        ink[i] = pack(...(isTop && h < 0.35 ? PINE_SNOW : PINE_INK)); // a little snow on some tips
-        snow[i] = isTop ? 0.25 : 0.08;
-        continue;
-      }
-      if (what === BANK) {
-        fill[i] = pack(...BANK_FILL);
-        glyph[i] = code(h < 0.6 ? '_' : '.');
-        ink[i] = pack(...BANK_INK);
-        snow[i] = 0.9;
+        // Pointed tree tops along the top edge of the forest, dark branches below.
+        const isTop = y >= slope ? !inForest(y - ch) : fromShore === shoreTrees - 1;
+        // The trees along the far shore stand in the mist, so they're paler.
+        const misty = y >= slope ? 0.1 * smoothstep(yh - ch * 3, yh, y) : 0.4;
+        fill[i] = pack(...mix(FOREST_FILL, MIST, misty));
+        glyph[i] = isTop ? code('^') : h < 0.35 ? code('A') : h < 0.5 ? code('^') : BLANK;
+        ink[i] = pack(...mix(isTop && h < 0.3 ? FOREST_TIP : FOREST_INK, MIST, misty));
+        snow[i] = isTop ? 0.15 : 0.05;
         continue;
       }
 
-      const ridge = [farTop, nearTop, sideTop][range];
-      top = tops[range];
+      const top = what === FAR ? far : slope;
+      const ridge = what === FAR ? farTop : slopeTop;
       const depth = y - top; // how far below the ridge, in pixels
       // Which way the mountain faces here (see THE LIGHT above): > 0 faces the light.
       const w = cw * 1.5 + depth * 0.7;
-      const facing = (ridge(x - w) - ridge(x + w)) / (2 * w);
-      // Gullies: streaks that run down and slightly across the face.
-      const slant = (depth / ch) * 0.22 * Math.sign(facing || 1); // streaks lean down the slope
-      const gully = noise2(x / (cw * 3.2) + slant, depth / (ch * 9), seed + 20 + range);
-      const light = clamp(0.5 + facing * 1.6 + (gully - 0.5) * 0.35, 0, 1);
-      const steep = Math.abs(facing);
-      // Ribs of bare rock: noise stretched tall and thin, so it runs down the face in streaks.
-      const rocky = noise2(x / (cw * 1.4) + slant, depth / (ch * 6), seed + 30 + range) > (range === 2 ? 0.8 : 0.74) - steep * 0.2 && depth > ch;
-      // The near range and the side mountains are forested below a tree line, which wavers along
-      // the range.
-      const treeLine = H * (0.035 + 0.03 * noise1(x / (cw * 9), seed + 60));
-      if (range > 0 && (range === 1 ? yh : sy) - y < treeLine && depth > ch) {
-        kind[i] = FOREST;
-        fill[i] = pack(...mix(PINE, range === 1 ? NEAR_SHADE : SIDE_SHADE, 0.25 + light * 0.2));
-        glyph[i] = code(h < 0.55 ? '^' : h < 0.8 ? 'A' : ' ');
-        ink[i] = pack(...(h < 0.12 ? PINE_SNOW : PINE_INK));
-        snow[i] = 0.1;
-        continue;
-      }
-      const [LIT, SHADE, ROCK] = [[FAR_LIT, FAR_SHADE, FAR_ROCK], [NEAR_LIT, NEAR_SHADE, NEAR_ROCK], [SIDE_LIT, SIDE_SHADE, SIDE_ROCK]][range];
-      let color = rocky ? mix(ROCK, SHADE, 0.3 + light * 0.4) : mix(SHADE, LIT, light);
-      // Low down, the far range fades into the cold haze over the lake.
-      const haze = range === 0 ? 0.3 + 0.35 * smoothstep(yh - H * 0.12, yh, y) : range === 1 ? 0.1 * smoothstep(yh - H * 0.05, yh, y) : 0;
-      color = mix(color, HAZE, haze);
-      fill[i] = pack(...color);
-      snow[i] = rocky ? 0.15 : 0.45 + light * 0.55;
-
-      // The character: the ridge line along the top, rough marks on rock, sparse dots on lit
-      // snow, and hatching (lines running down the slope) on snow in shadow.
-      let g, k;
-      if (depth < ch) {
-        const local = (ridge(x - cw) - ridge(x + cw)) / (2 * cw);
-        g = local > 0.3 ? '/' : local < -0.3 ? '\\' : ridge(x) <= Math.min(ridge(x - cw), ridge(x + cw)) ? '^' : '-';
-        k = 1.25;
-      } else if (rocky) {
-        g = h < 0.5 ? '#' : h < 0.8 ? '%' : ' ';
-        k = 1.5;
-      } else if (light > 0.55) {
-        g = h < 0.14 ? '.' : h < 0.2 ? "'" : ' ';
-        k = 0.82;
+      const left = ridge(x - w), right = ridge(x + w);
+      const facing = Number.isFinite(left) && Number.isFinite(right) ? (left - right) / (2 * w) : 0;
+      const local = (ridge(x - cw) - ridge(x + cw)) / (2 * cw); // the ridge's slope right here
+      // Gullies: long streaks running down the face, where snow collects.
+      const slant = (depth / ch) * 0.45 * Math.sign(facing || 1);
+      const gully = noise2(x / (cw * 2) + slant, depth / (ch * 10), seed + 20 + what);
+      let color, g = BLANK, k = 1;
+      if (what === FAR) {
+        // Ribs: rock and snow alternating in streaks down the face, following its slope.
+        const rib = noise2(x / (cw * 1.3) + slant * 1.4, depth / (ch * 5), seed + 25);
+        const light = clamp(0.5 + facing * 1.8 + (gully - 0.5) * 0.3 + (rib - 0.5) * 0.35, 0, 1);
+        const rocky = rib > 0.72 - Math.abs(facing) * 0.12 && depth > ch * 1.5;
+        color = rocky ? mix(SNOW_ROCK, SNOW_SHADE, 0.4) : mix(SNOW_SHADE, SNOW_LIT, light);
+        // Farther down, the mountain fades into the haze, then into the mist over the water.
+        color = mix(color, HAZE, 0.15 + 0.35 * smoothstep(yh - H * 0.14, yh, y));
+        color = mix(color, MIST, 0.55 * smoothstep(yh - H * 0.06, yh, y));
+        snow[i] = rocky ? 0.2 : 0.5 + light * 0.5;
+        if (depth < ch) {
+          // The ridge line: / or \ along the slopes, ^ on the peaks.
+          g = code(local > 0.35 ? '/' : local < -0.35 ? '\\' : ridge(x) <= Math.min(ridge(x - cw), ridge(x + cw)) ? '^' : '-');
+          k = 1.2;
+        } else if (rocky) {
+          g = h < 0.4 ? code(':') : BLANK;
+          k = 1.6;
+        } else if (light < 0.45 && h < 0.3) {
+          g = code(facing < 0 ? '\\' : '/'); // a little hatching in the shadows
+          k = 1.35;
+        }
       } else {
-        g = h < 0.55 ? (facing < 0 ? '\\' : '/') : h < 0.7 ? ':' : ' ';
-        k = 1.3;
+        // The dark slopes: mostly bare, dark rock, with snow lying in the gullies.
+        const light = clamp(0.4 + facing * 1.4, 0, 1);
+        const snowy = gully > 0.74;
+        color = snowy ? mix(SLOPE_SHADE, SLOPE_SNOW, 0.5 + light * 0.5) : mix(SLOPE_SHADE, SLOPE_LIT, light);
+        snow[i] = snowy ? 0.5 : 0.12;
+        if (depth < ch) {
+          g = code(local > 0.35 ? '/' : local < -0.35 ? '\\' : '-');
+          k = 1.6;
+        } else if (snowy && h < 0.45) {
+          g = code(h < 0.2 ? ':' : '.');
+          k = 1.4;
+        }
       }
-      glyph[i] = code(g);
+      fill[i] = pack(...color);
+      glyph[i] = g;
       ink[i] = pack(...scale(color, k));
     }
   }
+  const shore = new Int16Array(cols).fill(hr);
   return { cols, rows, hr, shore, kind, fill, ink, glyph, snow, cells: Int32Array.from(cells) };
 }
 

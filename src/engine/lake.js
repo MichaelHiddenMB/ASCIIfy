@@ -34,12 +34,13 @@ import { clamp, hash3 } from './math.js';
 import { noise2 } from './noise.js';
 import { lineGlyph } from './renderer.js';
 
-const SKY_TOP = [3, 6, 16];
-const SKY_LOW = [18, 30, 52];
+const SKY_TOP = [4, 8, 22];
+const SKY_LOW = [28, 46, 84];
 const LAKE_FAR = [8, 16, 28]; // the water near the far shore
 const LAKE_NEAR = [3, 8, 15]; // the water at the bottom of the screen
 const STAR_COLORS = [[236, 240, 255], [210, 224, 255], [255, 240, 214]];
 const TINT = [0.8, 0.9, 1]; // cold water soaks up a little red from what it reflects
+const MIST = [118, 138, 176];
 
 // A character turned upside down, as seen in a reflection.
 const FLIP = new Map([['/', '\\'], ['\\', '/'], ['^', 'v'], ['A', 'V'], ['_', '-'], ["'", '.'], ['.', "'"], ['|', '|'], [':', ':'], ['#', '#'], ['%', '%'], ['-', '-'], ['*', '*'], ['+', '+']]
@@ -187,6 +188,7 @@ export class NightLake {
     }
 
     this.reflect(t);
+    this.mist(t);
   }
 
   // The lake: the mirrored sky (see THE REFLECTIONS at the top).
@@ -200,7 +202,7 @@ export class NightLake {
       const p = (r - hr + 0.5) / lakeRows; // 0 at the far shore, 1 at the bottom of the screen
       // Perspective: how far away this row of water is (large near the far shore).
       const far = 1 / (p + 0.05);
-      const shiftX = 0.25 + 2.4 * p, shiftY = 0.15 + 1.4 * p; // how far the waves move the image, in cells
+      const shiftX = 0.15 + 1.3 * p, shiftY = 0.1 + 0.7 * p; // how far the waves move the image, in cells (a calm lake: not far)
       const smear = 0.2 + 1.1 * p; // how far the streaks reach, in rows
       const reflects = 0.9 - 0.36 * p; // the Fresnel effect: less reflection close up
       const wz = far * 5 + t * 0.45; // waves roll in toward you
@@ -253,7 +255,7 @@ export class NightLake {
           g = FLIP.get(glyph[j]) ?? glyph[j]; // the aurora's rays
           const gcol = glyphColor[j];
           gc = packStep((gcol >>> 16) * dim, ((gcol >>> 8) & 255) * dim, (gcol & 255) * dim);
-        } else if (crest > 0.74 - 0.08 * p && hash3(c, r, (t * 0.8) | 0) < 0.5) {
+        } else if (crest > 0.78 - 0.06 * p && hash3(c, r, (t * 0.8) | 0) < 0.4) {
           g = (crest > 0.8 ? '~' : '-').charCodeAt(0); // the crest of a little wave catching the light
           const k = 1.25 + 0.4 * p;
           gc = packStep(rgba[o] * k + 10, rgba[o + 1] * k + 14, rgba[o + 2] * k + 20);
@@ -264,6 +266,26 @@ export class NightLake {
         }
         glyph[i] = g;
         glyphColor[i] = gc;
+      }
+    }
+  }
+
+  // Mist lying low over the water along the far shore: a pale band a few rows tall, thicker in
+  // some places than others, slowly drifting sideways. It sits over the sky and the water there
+  // (the mountains and trees have their own mist worked into their colors, see mountains.js).
+  mist(t) {
+    const { cols, rows, hr, rgba, land, seed } = this;
+    for (let r = Math.max(0, hr - 4); r < Math.min(rows, hr + 4); r++) {
+      const band = Math.exp(-(((r + 0.5 - hr) / 1.4) ** 2));
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        if (land.kind[i]) continue;
+        const n = noise2(c * 0.06 - t * 0.04, r * 0.35 + t * 0.015, seed + 50);
+        const m = 0.26 * band * (0.1 + 0.9 * n * n); // patchy: thick in places, almost clear in others
+        const o = i * 4;
+        rgba[o] += (MIST[0] - rgba[o]) * m;
+        rgba[o + 1] += (MIST[1] - rgba[o + 1]) * m;
+        rgba[o + 2] += (MIST[2] - rgba[o + 2]) * m;
       }
     }
   }

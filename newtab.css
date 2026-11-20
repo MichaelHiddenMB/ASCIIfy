@@ -58,9 +58,10 @@ html {
   color: var(--text);
 }
 
-/* The beach is bright (sand and white foam), so the clock and greeting get a soft dark halo
-   to stay readable. */
-body[data-scene="beach"] #clock {
+/* The beach is bright (sand and white foam), and in winter a snowy peak can stand behind the
+   clock, so there the clock and greeting get a soft dark halo to stay readable. */
+body[data-scene="beach"] #clock,
+body[data-scene="winter"] #clock {
   filter: drop-shadow(0 0 10px rgba(6, 22, 38, 0.5));
 }
 

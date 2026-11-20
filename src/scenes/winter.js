@@ -1,4 +1,4 @@
-// Winter: snowy mountains around a cold bay at night, seen from the side (unlike the other
+// Winter: a mountain lake in a valley at night, seen from the side (unlike the other
 // themes, which look straight down).
 // Same scene shape as koi-pond.js (see the list of what a scene provides at the top of that file).
 //
@@ -22,7 +22,7 @@ const PALETTE = {
   trail: [150, 200, 255],
 };
 
-const HORIZON = 0.63; // where the far shore is, as a fraction of the screen's height
+const HORIZON = 0.6; // where the shoreline is, as a fraction of the screen's height
 const FLATTEN = 2.4; // how much flatter ripples look than they would from straight above
 
 export function createWinter() {
