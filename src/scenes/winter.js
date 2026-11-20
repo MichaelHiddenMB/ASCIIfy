@@ -4,7 +4,8 @@
 //
 // The screen is split at the horizon: sky above, lake below. The sky and the lake are the
 // ground (lake.js); the mountains and the pine forest along the far shore are solid cells
-// drawn on top of it (mountains.js).
+// drawn on top of it (mountains.js). The northern lights are part of the sky (aurora.js), and
+// their light tints the snow.
 import { NightLake } from '../engine/lake.js';
 import { rand } from '../engine/math.js';
 import { buildLand, drawLand } from './mountains.js';
@@ -45,7 +46,7 @@ export function createWinter() {
     },
 
     draw(pen) {
-      drawLand(land, pen);
+      drawLand(land, pen, lake.glow);
     },
 
     tap() {},
