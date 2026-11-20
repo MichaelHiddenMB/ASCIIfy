@@ -297,9 +297,10 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (ground) {
       // The shaded ground is tiny (one pixel per cell); stretching it with smoothing on turns
-      // it into soft gradients of light across the whole screen.
+      // it into soft gradients of light across the whole screen. A ground can ask to be
+      // `crisp` instead: each cell then stays a sharp block of its own color.
       this.groundCanvas.getContext('2d').putImageData(new ImageData(ground.rgba, this.cols, this.rows), 0, 0);
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = !ground.crisp;
       ctx.imageSmoothingQuality = 'low'; // plain bilinear blending: smooth enough, and much cheaper without a GPU
       ctx.drawImage(this.groundCanvas, 0, 0, this.cols * this.cw, this.rows * this.ch);
     }

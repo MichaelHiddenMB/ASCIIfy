@@ -17,7 +17,7 @@
 //     the reflection wobbles. The waves are seen in perspective: near the far shore they're far
 //     away and tiny, close to you they're bigger, so the shift grows toward the bottom.
 //   - Ripples smear a reflection downward into streaks, so each cell blends a few samples
-//     above and below its mirror spot, spread wider closer to you.
+//     above and below its mirror spot, spread a little wider closer to you.
 //   - Water reflects more when you look across it than when you look down into it (the
 //     "Fresnel effect"): near the far shore the reflection is almost as bright as the sky,
 //     at the bottom of the screen it fades into the dark water.
@@ -56,6 +56,9 @@ export class NightLake {
     this.hr = 0;
     this.stars = [];
     this.aurora = new Aurora(seed);
+    // Each cell's color is drawn as a sharp block instead of being blended smoothly into its
+    // neighbours (see renderer.js), so the sky and lake are as crisp as the mountains.
+    this.crisp = true;
   }
 
   resize(cols, rows, cw, ch) {
@@ -181,7 +184,7 @@ export class NightLake {
       // Perspective: how far away this row of water is (large near the far shore).
       const far = 1 / (p + 0.05);
       const shiftX = 0.25 + 2.4 * p, shiftY = 0.15 + 1.4 * p; // how far the waves move the image, in cells
-      const smear = 0.4 + 2.2 * p; // how far the streaks reach, in rows
+      const smear = 0.2 + 1.1 * p; // how far the streaks reach, in rows
       const reflects = 0.9 - 0.36 * p; // the Fresnel effect: less reflection close up
       const mirror = 2 * hr - 1 - r; // the sky row straight above, as far over the shore as we are below it
       const wz = far * 5 + t * 0.45; // waves roll in toward you
