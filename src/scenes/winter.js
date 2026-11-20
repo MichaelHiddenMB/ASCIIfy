@@ -1,4 +1,4 @@
-// Winter: snowy mountains over a cold lake at night, seen from the side (unlike the other
+// Winter: snowy mountains around a cold bay at night, seen from the side (unlike the other
 // themes, which look straight down).
 // Same scene shape as koi-pond.js (see the list of what a scene provides at the top of that file).
 //
@@ -33,10 +33,16 @@ export function createWinter() {
   lake.water = water;
   let land = null;
   let time = 0;
-  let shore = 0; // the shoreline, in pixels from the top
   let size = { w: 0, h: 0 };
   let lastPointer = null;
   let nextRise = rand(3, 8);
+
+  // Is (x, y) on the water, at least `margin` rows out from the shore?
+  function onLake(x, y, margin = 0) {
+    if (!land) return false;
+    const c = Math.floor(x / size.cw), r = Math.floor(y / size.ch);
+    return c >= 0 && c < land.cols && r < land.rows && r >= land.shore[c] + margin;
+  }
 
   return {
     palette: PALETTE,
@@ -54,9 +60,9 @@ export function createWinter() {
       water.resize(cols, rows, cw, ch);
       water.aspect = cw / (ch * FLATTEN);
       // Everything above the shoreline is land, so waves bounce off the shore.
-      water.solid = new Uint8Array(cols * rows).fill(1, 0, (hr + 1) * cols);
-      shore = hr * ch;
-      size = { w, h };
+      water.solid = new Uint8Array(cols * rows);
+      for (let c = 0; c < cols; c++) for (let r = 0; r <= land.shore[c] && r < rows; r++) water.solid[r * cols + c] = 1;
+      size = { w, h, cw, ch };
     },
 
     step(dt) {
@@ -65,7 +71,8 @@ export function createWinter() {
       nextRise -= dt;
       if (nextRise <= 0) {
         nextRise = rand(4, 10);
-        water.disturb(rand(0.05, 0.95) * size.w, shore + rand(0.15, 0.85) * (size.h - shore), rand(0.5, 0.9), 1);
+        const x = rand(0.05, 0.95) * size.w, y = rand(0.6, 1) * size.h;
+        if (onLake(x, y, 2)) water.disturb(x, y, rand(0.5, 0.9), 1);
       }
       water.step(dt);
     },
@@ -76,13 +83,13 @@ export function createWinter() {
 
     // A click on the lake: a splash.
     tap(x, y) {
-      if (y > shore + 4) water.disturb(x, y, 1.6, 1.6);
+      if (onLake(x, y)) water.disturb(x, y, 1.6, 1.6);
     },
 
     // The mouse drags through the lake: the faster it moves, the bigger the wake.
     pointer(x, y) {
       const now = performance.now();
-      if (lastPointer && now - lastPointer.t < 200 && y > shore && lastPointer.y > shore) {
+      if (lastPointer && now - lastPointer.t < 200 && onLake(x, y) && onLake(lastPointer.x, lastPointer.y)) {
         const dt = Math.max(0.008, (now - lastPointer.t) / 1000);
         const speed = Math.hypot(x - lastPointer.x, y - lastPointer.y) / dt;
         water.disturbLine(lastPointer.x, lastPointer.y, x, y, clamp(speed / 12000, 0.01, 0.1), 1.1);

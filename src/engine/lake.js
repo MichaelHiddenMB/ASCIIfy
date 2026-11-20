@@ -18,6 +18,9 @@
 //     away and tiny, close to you they're bigger, so the shift grows toward the bottom.
 //   - Ripples smear a reflection downward into streaks, so each cell blends a few samples
 //     above and below its mirror spot, spread a little wider closer to you.
+// Each column mirrors about its own shoreline: a mirror flips things about where they touch
+// the water, so a mountain standing in the water at the side of the bay is reflected straight
+// down from its own foot, while in the middle the far shore is the line.
 //   - Water reflects more when you look across it than when you look down into it (the
 //     "Fresnel effect"): near the far shore the reflection is almost as bright as the sky,
 //     at the bottom of the screen it fades into the dark water.
@@ -79,9 +82,9 @@ export class NightLake {
 
   // The sky's color at a point between cells (blending the four cells around it), into out[0..2].
   sampleAbove(x, y, out) {
-    const { cols, hr, above } = this;
+    const { cols, rows, above } = this;
     x = clamp(x, 0, cols - 1.001);
-    y = clamp(y, 0, hr - 1.001);
+    y = clamp(y, 0, rows - 1.001);
     const c = x | 0, r = y | 0, fx = x - c, fy = y - r;
     const i = (r * cols + c) * 3, j = i + cols * 3;
     for (let k = 0; k < 3; k++) {
@@ -145,12 +148,25 @@ export class NightLake {
       above[o + 1] = ((f >>> 8) & 255) + glow[g + 1] * s;
       above[o + 2] = (f & 255) + glow[g + 2] * s;
     }
-    for (let i = 0; i < hr * cols; i++) {
-      const o = i * 4, k = i * 3;
-      rgba[o] = above[k];
-      rgba[o + 1] = above[k + 1];
-      rgba[o + 2] = above[k + 2];
-      rgba[o + 3] = 255;
+    // Everything above the water is drawn as it is. Under the water line, `above` just
+    // repeats the color at the shore, so a reflection that looks a little past it still finds
+    // the shore there rather than nothing.
+    const shore = land.shore;
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < shore[c]; r++) {
+        const i = r * cols + c, o = i * 4, k = i * 3;
+        rgba[o] = above[k];
+        rgba[o + 1] = above[k + 1];
+        rgba[o + 2] = above[k + 2];
+        rgba[o + 3] = 255;
+      }
+      const top = ((shore[c] - 1) * cols + c) * 3;
+      for (let r = shore[c]; r < rows; r++) {
+        const k = (r * cols + c) * 3;
+        above[k] = above[top];
+        above[k + 1] = above[top + 1];
+        above[k + 2] = above[top + 2];
+      }
     }
 
     // Characters in the sky: the aurora's rays as vertical marks (brighter rays, bolder
@@ -179,6 +195,7 @@ export class NightLake {
     const h = this.water && this.water.cols === cols ? this.water.h : null;
     const sum = [0, 0, 0];
     const lakeRows = rows - hr;
+    const shore = land.shore;
     for (let r = hr; r < rows; r++) {
       const p = (r - hr + 0.5) / lakeRows; // 0 at the far shore, 1 at the bottom of the screen
       // Perspective: how far away this row of water is (large near the far shore).
@@ -186,17 +203,18 @@ export class NightLake {
       const shiftX = 0.25 + 2.4 * p, shiftY = 0.15 + 1.4 * p; // how far the waves move the image, in cells
       const smear = 0.2 + 1.1 * p; // how far the streaks reach, in rows
       const reflects = 0.9 - 0.36 * p; // the Fresnel effect: less reflection close up
-      const mirror = 2 * hr - 1 - r; // the sky row straight above, as far over the shore as we are below it
       const wz = far * 5 + t * 0.45; // waves roll in toward you
       for (let c = 0; c < cols; c++) {
+        if (r < shore[c]) continue; // land, at the sides of the bay
         const i = r * cols + c, o = i * 4;
+        const mirror = 2 * shore[c] - 1 - r; // the row as far above this column's shore as we are below it
         // The waves' slope here, from noise laid out in perspective across the water.
         const wx = ((c + 0.5 - cols / 2) / cols) * far * 9;
         let dx = (noise2(wx + t * 0.1, wz, seed + 40) - 0.5) * 2 * shiftX;
         let dy = (noise2(wx - t * 0.07, wz + 7.3, seed + 41) - 0.5) * 2 * shiftY;
         // Ripples from the mouse: their slope tilts the mirror much further.
         let gx = 0, gy = 0;
-        if (h && r > hr && r < rows - 1 && c > 0 && c < cols - 1) {
+        if (h && r > shore[c] && r < rows - 1 && c > 0 && c < cols - 1) {
           gx = (h[i + 1] - h[i - 1]) * 0.5;
           gy = (h[i + cols] - h[i - cols]) * 0.5;
           dx += gx * 9;
@@ -217,7 +235,7 @@ export class NightLake {
         rgba[o + 3] = 255;
 
         // Characters: whatever's at the mirrored cell, flipped and dimmed.
-        const sc = clamp(Math.round(sx), 0, cols - 1), sr = clamp(Math.round(sy), 0, hr - 1);
+        const sc = clamp(Math.round(sx), 0, cols - 1), sr = clamp(Math.round(sy), 0, shore[sc] - 1);
         const j = sr * cols + sc;
         from[i] = j;
         const crest = noise2(wx * 2.2 - t * 0.05, wz * 1.8 + 3.1, seed + 42);
