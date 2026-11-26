@@ -12,6 +12,7 @@
 // ring of ripples comes out as a flat oval, the way a circle on the water looks from the shore.
 import { NightLake } from '../engine/lake.js';
 import { clamp, rand } from '../engine/math.js';
+import { Snowfall } from '../engine/snowfall.js';
 import { Water } from '../engine/water.js';
 import { buildLand, drawLand } from './mountains.js';
 
@@ -25,7 +26,7 @@ const PALETTE = {
 const HORIZON = 0.6; // where the shoreline is, as a fraction of the screen's height
 const FLATTEN = 2.4; // how much flatter ripples look than they would from straight above
 
-export function createWinter() {
+export function createWinter(options = {}) {
   const tuning = { fog: 0, shimmer: 0, sparkle: 0, trail: 0, trailFade: 1, grid: 1 };
   const seed = Math.floor(rand(0, 1000));
   const lake = new NightLake({ seed });
@@ -36,6 +37,8 @@ export function createWinter() {
   let size = { w: 0, h: 0 };
   let lastPointer = null;
   let nextRise = rand(3, 8);
+  const snowfall = new Snowfall();
+  let snowing = Boolean(options.snow);
 
   // Is (x, y) on the water, at least `margin` rows out from the shore?
   function onLake(x, y, margin = 0) {
@@ -62,6 +65,7 @@ export function createWinter() {
       land = buildLand({ cols, rows, cw, ch, hr, W: w, H: h, seed });
       lake.setLand(land, hr);
       water.resize(cols, rows, cw, ch);
+      snowfall.resize(w, h, hr * ch);
       water.aspect = cw / (ch * FLATTEN);
       // Everything above the shoreline is land, so waves bounce off the shore.
       water.solid = new Uint8Array(cols * rows);
@@ -79,10 +83,12 @@ export function createWinter() {
         if (onLake(x, y, 2)) water.disturb(x, y, rand(0.5, 0.9), 1);
       }
       water.step(dt);
+      if (snowing) snowfall.step(dt);
     },
 
     draw(pen) {
       drawLand(land, pen, lake.glow);
+      if (snowing) snowfall.draw(pen);
     },
 
     // A click on the lake: a splash.
@@ -101,5 +107,9 @@ export function createWinter() {
       lastPointer = { x, y, t: now };
     },
     setDensity() {}, // no animals here (yet)
+    // The snow option in settings: flakes falling in front of everything (snowfall.js).
+    setSnow(on) {
+      snowing = Boolean(on);
+    },
   };
 }

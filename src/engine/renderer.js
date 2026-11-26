@@ -137,6 +137,15 @@ export class Pen {
     return this.r.cellIndex(x, y);
   }
 
+  // Puts a character on cell i in front of whatever is there: on a solid block the block
+  // keeps its color and just shows the character on top (a snowflake in front of a mountain).
+  speck(i, glyph, color) {
+    const r = this.r;
+    if (r.cellFlag[i] !== CELL_SOLID) r.cellFlag[i] = CELL_SOFT;
+    r.cellColor[i] = color;
+    r.cellGlyph[i] = glyph;
+  }
+
   // Sets cell i straight to a solid block: `fill` and `color` are packed 0xRRGGBB colors.
   // For scenery that's worked out ahead of time (the beach's coral), not moving animals.
   cell(i, glyph, color, fill) {

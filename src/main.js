@@ -49,6 +49,7 @@ function buildScene() {
     pond: settings.meadowPond,
     sunset: sunsetFor(settings),
     waves: settings.waves,
+    snow: settings.snow,
   });
   document.body.dataset.scene = settings.scene; // lets the stylesheet adjust to the theme
   scene.setLight?.(settings.light);
@@ -102,6 +103,7 @@ function applySettings(patch) {
     if (changed('flowers')) scene.setFlowers?.(settings.flowers);
     if (changed('sunset') || changed('beachSunset')) scene.setSunset?.(sunsetFor(settings));
     if (changed('waves')) scene.setWaves?.(settings.waves);
+    if (changed('snow')) scene.setSnow?.(settings.snow);
   }
   if (changed('speed')) loop.setSpeed(settings.speed);
   clock.update(settings);
