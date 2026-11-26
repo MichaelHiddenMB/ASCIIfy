@@ -48,6 +48,9 @@ export function createWinter() {
     palette: PALETTE,
     tuning,
     ground: lake,
+    // Smaller cells than the other themes (9 pixels wide): a big landscape like this looks
+    // best drawn in finer detail, the way it does when you zoom the page out.
+    cellWidth: 6,
     events: [],
     get time() { return time; },
 

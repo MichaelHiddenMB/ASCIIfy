@@ -15,12 +15,14 @@ let settings = await loadSettings();
 if (!SCENES[settings.scene]) settings.scene = DEFAULT_SCENE; // e.g. a scene that was removed
 let scene = null;
 
-const CELL_WIDTH = 9; // how wide each character cell is, in pixels
+// How wide each character cell is, in pixels. A scene can ask for its own size (its
+// `cellWidth`): winter uses smaller cells, so its mountains are drawn in finer detail.
+const CELL_WIDTH = 9;
 
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, 2), CELL_WIDTH);
+  renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, 2), scene.cellWidth ?? CELL_WIDTH);
   scene.resize(w, h, renderer.cw, renderer.ch);
 }
 
