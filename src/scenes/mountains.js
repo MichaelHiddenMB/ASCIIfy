@@ -77,7 +77,11 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
   // Where the valley opens (a little off the middle, differently each time), how far each
   // slope reaches toward it, and how tall each slope is at the edge of the screen.
   const mid = 0.5 + (r01(1) - 0.5) * 0.12;
-  const leftEnd = mid - 0.03 - 0.04 * r01(2), rightEnd = mid + 0.03 + 0.04 * r01(3);
+  // The big peak stands in the valley, a little to one side of its middle. The slopes run in
+  // until they're nearly under it, so their ridges meet its flanks partway up instead of
+  // dipping down to the water first; below where they meet, they cover the peak's foot.
+  const peak = mid + (r01(6) - 0.5) * 0.08;
+  const leftEnd = peak - 0.015 - 0.02 * r01(2), rightEnd = peak + 0.015 + 0.02 * r01(3);
   const leftTall = 0.5 + 0.08 * r01(4), rightTall = 0.44 + 0.1 * r01(5);
   // How far along a slope we are: 0 at the screen's edge, 1 where it meets the water (and in
   // the gap between the slopes).
@@ -90,7 +94,6 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
 
   // The distant mountains: one big pyramid of a peak in the valley (a little to one side of its
   // middle), with smaller jagged peaks around it, and low ones elsewhere.
-  const peak = mid + (r01(6) - 0.5) * 0.08;
   const farTop = (x) => {
     const u = x / W;
     const pyramid = Math.max(0, 1 - Math.abs(u - peak) / 0.17) ** 1.15;
@@ -106,7 +109,7 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
     const u = x / W;
     if (u >= leftEnd && u <= rightEnd) return Infinity;
     const a = along(u), tall = u < leftEnd ? leftTall : rightTall;
-    const fall = (1 - a) ** 1.25 * (1 + 0.25 * Math.sin(Math.PI * a)); // 1 at the edge, 0 at the water
+    const fall = (1 - a) * (1 + 0.25 * Math.sin(Math.PI * a)); // 1 at the edge, 0 at the water
     return shoreY(x) - H * tall * fall * (0.85 + 0.3 * ridged(x / slopeScale, seed + 40)) - ch * 0.5;
   };
   // How far up the slopes the forest reaches: high near the screen's edges, low at the water.
