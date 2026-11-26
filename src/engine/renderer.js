@@ -208,8 +208,12 @@ export class Renderer {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    this.cw = clamp(Math.round(cellWidth), 5, 48);
-    this.ch = Math.round(this.cw * 1.45);
+    // Cell sizes are rounded to whole screen pixels, not page pixels: on a sharp (retina)
+    // screen there are two screen pixels to each page pixel, so a cell can be 4.5 page pixels
+    // wide and still line up exactly with the screen's pixels, with crisp edges.
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    this.cw = snap(clamp(cellWidth, 4, 48));
+    this.ch = snap(this.cw * 1.45);
     this.cols = Math.ceil(width / this.cw);
     this.rows = Math.ceil(height / this.ch);
     this.canvas.width = Math.round(width * dpr);
@@ -642,18 +646,26 @@ export class Renderer {
       for (const i of list) ctx.fillText(String.fromCharCode(cellGlyph[i]), (i % cols) * cw + cw / 2, ((i / cols) | 0) * ch + ch / 2 + 1);
     }
 
+    // Neighbouring cells are often the same color (a stretch of mountain, say), so the color
+    // is only set when it changes, and a cell with no character on it (a space) skips drawing
+    // one: both save a lot of time when there are many cells.
+    let last = -1;
+    const paint = (c) => {
+      if (c === last) return;
+      last = c;
+      ctx.fillStyle = rgb(c >>> 16, (c >>> 8) & 255, c & 255);
+    };
     for (let i = 0; i < n; i++) {
       const flag = cellFlag[i];
       if (!flag || flag === CELL_BACK) continue;
       const x = (i % cols) * cw;
       const y = ((i / cols) | 0) * ch;
       if (flag === CELL_SOLID) {
-        const f = graded(cellFill[i], i);
-        ctx.fillStyle = rgb(f >>> 16, (f >>> 8) & 255, f & 255);
+        paint(graded(cellFill[i], i));
         ctx.fillRect(x + 1, y + 1, cw - 1, ch - 1);
       }
-      const g = graded(cellColor[i], i);
-      ctx.fillStyle = rgb(g >>> 16, (g >>> 8) & 255, g & 255);
+      if (cellGlyph[i] === 32) continue;
+      paint(graded(cellColor[i], i));
       ctx.fillText(String.fromCharCode(cellGlyph[i]), x + cw / 2, y + ch / 2 + 1);
     }
   }
