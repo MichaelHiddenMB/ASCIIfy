@@ -48,6 +48,8 @@ export function initSettings({ scenes, onChange }) {
       out.textContent = FORMATS[key](readValue(form.elements[key]));
     }
     for (const bar of form.querySelectorAll('.bar')) bar.dataset.text = barText(bar.querySelector('input'));
+    // A list of colors shows the chosen one's name in that color, as a preview.
+    for (const select of form.querySelectorAll('select[data-swatch]')) select.style.color = select.value;
   };
 
   let pending = {};
@@ -123,6 +125,7 @@ function decorate(form) {
       });
       return b;
     };
-    pick.append(arrow('<', -1, 'previous theme'), select, arrow('>', 1, 'next theme'));
+    const what = select.dataset.what || 'option'; // what the arrows step through, for screen readers
+    pick.append(arrow('<', -1, `previous ${what}`), select, arrow('>', 1, `next ${what}`));
   }
 }

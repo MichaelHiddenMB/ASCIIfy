@@ -17,6 +17,7 @@ export const DEFAULTS = {
   waves: 1, // how fast the beach's waves roll in
   snow: false, // falling snow in the winter theme
   name: '',
+  clockColor: '#eef3f6', // the clock and greeting's color (the choices are in newtab.html)
   showClock: true,
   showSearch: true,
   showBookmarks: true, // our own bookmarks bar along the top (see src/ui/bookmarks.js)

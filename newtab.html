@@ -54,7 +54,7 @@
     <h2>settings</h2>
     <form id="settings-form">
       <label>theme
-        <select name="scene"></select>
+        <select name="scene" data-what="theme"></select>
       </label>
       <label>speed <output data-for="speed"></output>
         <input type="range" name="speed" min="0.25" max="2" step="0.25">
@@ -74,6 +74,21 @@
       </label>
       <label>your name
         <input type="text" name="name" maxlength="40" placeholder="for the greeting">
+      </label>
+      <!-- The clock and greeting's color. Each option's value is the color itself; the name
+           shown is drawn in that color (data-swatch, see settings.js). -->
+      <label>clock color
+        <select name="clockColor" data-what="color" data-swatch>
+          <option value="#eef3f6">white</option>
+          <option value="#fff1d6">cream</option>
+          <option value="#ffd479">gold</option>
+          <option value="#ffb995">peach</option>
+          <option value="#ffc4da">rose</option>
+          <option value="#d8c8ff">lavender</option>
+          <option value="#9fd8ff">sky</option>
+          <option value="#d2ecff">ice</option>
+          <option value="#a8f5d0">mint</option>
+        </select>
       </label>
       <div class="rule" aria-hidden="true"></div>
       <label class="check"><input type="checkbox" name="showClock"> show clock</label>

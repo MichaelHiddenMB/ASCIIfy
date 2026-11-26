@@ -55,7 +55,7 @@ html {
   font-family: var(--font);
   font-size: clamp(10px, 1.9vw, 20px);
   line-height: 1;
-  color: var(--text);
+  color: var(--clock, var(--text)); /* --clock: the color picked in settings (clock.js) */
 }
 
 /* The beach is bright (sand and white foam), and in winter a snowy peak can stand behind the
@@ -70,7 +70,7 @@ body[data-scene="winter"] #clock {
   margin: 18px 0 0;
   font-size: 19px;
   letter-spacing: 0.02em;
-  color: color-mix(in srgb, var(--text) 92%, transparent);
+  color: color-mix(in srgb, var(--clock, var(--text)) 92%, transparent);
 }
 
 #search {
@@ -451,7 +451,7 @@ body[data-scene="beach"] #google-links {
 #settings-form label {
   position: relative;
   display: grid;
-  grid-template-columns: 11ch 1fr;
+  grid-template-columns: 13ch 1fr;
   align-items: center;
   padding-left: 2ch;
   cursor: pointer;
@@ -472,7 +472,7 @@ body[data-scene="beach"] #google-links {
 }
 
 /* Sliders: the bar of characters, with the real slider see-through on top. */
-#settings-form label:has(.bar) { grid-template-columns: 11ch auto 1fr; }
+#settings-form label:has(.bar) { grid-template-columns: 13ch auto 1fr; }
 #settings-form .bar {
   position: relative;
   order: 1;

@@ -65,6 +65,8 @@ export function initClock() {
     update(settings) {
       opts = { name: settings.name.trim(), clock24: settings.clock24 };
       root.hidden = !settings.showClock;
+      // The chosen color, for the clock and the greeting (see #clock in newtab.css).
+      root.style.setProperty('--clock', settings.clockColor);
       lastKey = '';
       tick();
     },
