@@ -14,7 +14,7 @@ import { NightLake } from '../engine/lake.js';
 import { clamp, rand } from '../engine/math.js';
 import { Snowfall } from '../engine/snowfall.js';
 import { Water } from '../engine/water.js';
-import { buildLand, drawLand } from './mountains.js';
+import { FOREST, PINE, buildLand, drawLand } from './mountains.js';
 
 const PALETTE = {
   background: [3, 6, 16],
@@ -45,6 +45,15 @@ export function createWinter(options = {}) {
     if (!land) return false;
     const c = Math.floor(x / size.cw), r = Math.floor(y / size.ch);
     return c >= 0 && c < land.cols && r < land.rows && r >= land.shore[c] + margin;
+  }
+
+  // Does something in cell i stand in front of a snowflake at nearness z (0 far .. 1 near)?
+  // The tall pines are close to us, so they hide all but the nearest flakes; the trees along
+  // the far shore only hide flakes further off than they are. The mountains are far away,
+  // so the snow is always in front of them.
+  function hides(i, z) {
+    const k = land.kind[i];
+    return (k === PINE && z < 0.45) || (k === FOREST && z < 0.08);
   }
 
   return {
@@ -88,7 +97,12 @@ export function createWinter(options = {}) {
 
     draw(pen) {
       drawLand(land, pen, lake.glow);
-      if (snowing) snowfall.draw(pen);
+      if (snowing) snowfall.draw(pen, hides);
+    },
+
+    // The nearest snowflakes, painted over everything (see snowfall.js).
+    overlay(ctx) {
+      if (snowing) snowfall.overlay(ctx);
     },
 
     // A click on the lake: a splash.
