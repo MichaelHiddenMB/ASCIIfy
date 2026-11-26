@@ -7,8 +7,9 @@
 //   - a thin line of trees along the far shore, with mist lying over it and over the foot of
 //     the distant mountains
 //   - a few tall pines standing in front of everything at the edges of the screen
-// The shoreline is a straight line across: `shore` (the first row of water in each column) is
-// the same everywhere.
+// The shoreline is flat across the middle, and toward the edges of the screen the feet of the
+// slopes come forward into the lake, so the land wraps around the water. `shore` holds the
+// first row of water in each column.
 //
 // THE SHAPES. Each layer is a skyline: for every column across the screen, how high it reaches.
 // The mountains' skylines come from "ridged" noise: ordinary noise (smooth random hills, see
@@ -76,8 +77,16 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
   // Where the valley opens (a little off the middle, differently each time), how far each
   // slope reaches toward it, and how tall each slope is at the edge of the screen.
   const mid = 0.5 + (r01(1) - 0.5) * 0.12;
-  const leftEnd = mid - 0.05 - 0.05 * r01(2), rightEnd = mid + 0.05 + 0.05 * r01(3);
-  const leftTall = 0.38 + 0.12 * r01(4), rightTall = 0.3 + 0.12 * r01(5);
+  const leftEnd = mid - 0.03 - 0.04 * r01(2), rightEnd = mid + 0.03 + 0.04 * r01(3);
+  const leftTall = 0.5 + 0.08 * r01(4), rightTall = 0.44 + 0.1 * r01(5);
+  // How far along a slope we are: 0 at the screen's edge, 1 where it meets the water (and in
+  // the gap between the slopes).
+  const along = (u) => (u < leftEnd ? Math.max(0, u) / leftEnd : u > rightEnd ? Math.max(0, 1 - u) / (1 - rightEnd) : 1);
+  // The shoreline, in pixels. Out in the middle it's at the horizon row, but toward the edges
+  // of the screen the feet of the slopes come forward into the lake, so the land curves
+  // around the water instead of stopping at one straight line.
+  const reach = H * 0.13;
+  const shoreY = (x) => yh + reach * (1 - along(x / W)) ** 1.3;
 
   // The distant mountains: one big pyramid of a peak in the valley (a little to one side of its
   // middle), with smaller jagged peaks around it, and low ones elsewhere.
@@ -86,36 +95,34 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
     const u = x / W;
     const pyramid = Math.max(0, 1 - Math.abs(u - peak) / 0.17) ** 1.15;
     const bell = Math.exp(-(((u - mid) / 0.16) ** 2));
-    return yh - H * (0.05 + 0.04 * ridged(x / Math.max(W * 0.08, 110), seed + 5)
-      + 0.24 * pyramid * (0.8 + 0.3 * ridged(x / Math.max(W * 0.04, 60), seed))
-      + 0.1 * bell * ridged(x / Math.max(W * 0.06, 80), seed + 3) ** 1.5);
+    return yh - H * (0.06 + 0.05 * ridged(x / Math.max(W * 0.08, 110), seed + 5)
+      + 0.31 * pyramid * (0.8 + 0.3 * ridged(x / Math.max(W * 0.04, 60), seed))
+      + 0.13 * bell * ridged(x / Math.max(W * 0.06, 80), seed + 3) ** 1.5);
   };
   // The slopes: high at the screen's edges, falling to the water at leftEnd / rightEnd, with a
   // rough, ridged edge and a slight bulge (a shoulder) partway down.
   const slopeScale = Math.max(W * 0.1, 140);
   const slopeTop = (x) => {
     const u = x / W;
-    let a, tall;
-    if (u < leftEnd) (a = u / leftEnd), (tall = leftTall);
-    else if (u > rightEnd) (a = (1 - u) / (1 - rightEnd)), (tall = rightTall);
-    else return Infinity;
+    if (u >= leftEnd && u <= rightEnd) return Infinity;
+    const a = along(u), tall = u < leftEnd ? leftTall : rightTall;
     const fall = (1 - a) ** 1.25 * (1 + 0.25 * Math.sin(Math.PI * a)); // 1 at the edge, 0 at the water
-    return yh - H * tall * fall * (0.85 + 0.3 * ridged(x / slopeScale, seed + 40)) - ch * 0.5;
+    return shoreY(x) - H * tall * fall * (0.85 + 0.3 * ridged(x / slopeScale, seed + 40)) - ch * 0.5;
   };
   // How far up the slopes the forest reaches: high near the screen's edges, low at the water.
   const forestTop = (x) => {
-    const u = x / W;
-    const a = u < leftEnd ? u / leftEnd : u > rightEnd ? (1 - u) / (1 - rightEnd) : 1;
-    return yh - H * (0.035 + 0.13 * (1 - a) ** 1.4) * (0.8 + 0.4 * noise1(x / (cw * 12), seed + 60));
+    const a = along(x / W);
+    return shoreY(x) - H * (0.035 + 0.13 * (1 - a) ** 1.4) * (0.8 + 0.4 * noise1(x / (cw * 12), seed + 60));
   };
 
   // The tall pines at the edges: where each one stands and how big it is.
   const pines = [];
-  for (const [from, to, tallest] of [[0, 0.07, 0.36], [0.92, 1, 0.48]]) {
+  for (const [from, to, tallest] of [[0, 0.07, 0.42], [0.92, 1, 0.54]]) {
     const count = 2 + Math.floor(r01(10 + from * 10) * 2);
     for (let k = 0; k < count; k++) {
       const tall = H * tallest * (0.6 + 0.4 * hash3(k, 3, seed + from * 100));
-      pines.push({ x: W * (from + (to - from) * hash3(k, 4, seed + from * 100)), top: yh - tall, tall, wide: tall * 0.16 });
+      const x = W * (from + (to - from) * hash3(k, 4, seed + from * 100));
+      pines.push({ x, top: shoreY(x) - tall, tall, wide: tall * 0.16 });
     }
   }
   // Is (x, y) inside a pine? A pine is a narrow cone made of tiers of drooping branches.
@@ -130,19 +137,22 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
     return false;
   };
 
+  const shore = new Int16Array(cols);
   for (let c = 0; c < cols; c++) {
     const x = (c + 0.5) * cw;
+    shore[c] = Math.min(rows - 1, Math.round(shoreY(x) / ch));
+    const ys = shore[c] * ch; // this column's shoreline, in pixels
     const far = farTop(x), slope = slopeTop(x);
     // The forest's top edge, a little ragged from column to column.
     const woods = forestTop(x) - ch * 1.6 * hash3(c, 1, seed);
     const inForest = (y) => y >= slope && y >= woods;
     // A thin line of trees along the far shore, one or two cells tall.
     const shoreTrees = 1 + (hash3(c, 9, seed) < 0.45 ? 1 : 0);
-    for (let r = 0; r < hr; r++) {
+    for (let r = 0; r < shore[c]; r++) {
       const i = r * cols + c;
       const y = (r + 0.5) * ch;
       const h = hash3(c, r, seed + 7);
-      const fromShore = hr - 1 - r; // rows above the water: 0 is the row touching it
+      const fromShore = shore[c] - 1 - r; // rows above the water: 0 is the row touching it
       let what = SKY;
       if (inPine(x, y)) what = PINE;
       else if (y >= slope) what = inForest(y) ? FOREST : SLOPE;
@@ -164,7 +174,7 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
         // Pointed tree tops along the top edge of the forest, dark branches below.
         const isTop = y >= slope ? !inForest(y - ch) : fromShore === shoreTrees - 1;
         // The trees along the far shore stand in the mist, so they're paler.
-        const misty = y >= slope ? 0.1 * smoothstep(yh - ch * 3, yh, y) : 0.4;
+        const misty = y >= slope ? 0.1 * smoothstep(ys - ch * 3, ys, y) : 0.4;
         fill[i] = pack(...mix(FOREST_FILL, MIST, misty));
         glyph[i] = isTop ? code('^') : h < 0.35 ? code('A') : h < 0.5 ? code('^') : BLANK;
         ink[i] = pack(...mix(isTop && h < 0.3 ? FOREST_TIP : FOREST_INK, MIST, misty));
@@ -224,7 +234,6 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
       ink[i] = pack(...scale(color, k));
     }
   }
-  const shore = new Int16Array(cols).fill(hr);
   return { cols, rows, hr, shore, kind, fill, ink, glyph, snow, cells: Int32Array.from(cells) };
 }
 

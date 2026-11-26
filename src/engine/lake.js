@@ -274,10 +274,11 @@ export class NightLake {
   // some places than others, slowly drifting sideways. It sits over the sky and the water there
   // (the mountains and trees have their own mist worked into their colors, see mountains.js).
   mist(t) {
-    const { cols, rows, hr, rgba, land, seed } = this;
-    for (let r = Math.max(0, hr - 4); r < Math.min(rows, hr + 4); r++) {
-      const band = Math.exp(-(((r + 0.5 - hr) / 1.4) ** 2));
-      for (let c = 0; c < cols; c++) {
+    const { cols, rows, rgba, land, seed } = this;
+    for (let c = 0; c < cols; c++) {
+      const s = land.shore[c]; // the band follows the shoreline, which curves forward at the sides
+      for (let r = Math.max(0, s - 4); r < Math.min(rows, s + 4); r++) {
+        const band = Math.exp(-(((r + 0.5 - s) / 1.4) ** 2));
         const i = r * cols + c;
         if (land.kind[i]) continue;
         const n = noise2(c * 0.06 - t * 0.04, r * 0.35 + t * 0.015, seed + 50);
