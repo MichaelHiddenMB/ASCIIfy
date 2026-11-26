@@ -65,6 +65,12 @@ body[data-scene="winter"] #clock {
   filter: drop-shadow(0 0 10px rgba(6, 22, 38, 0.5));
 }
 
+/* A dark clock color (black) gets a soft light glow instead, so it stands out from the dark
+   scenes (clock.js sets data-dark). */
+body[data-scene] #clock[data-dark] {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.6)) drop-shadow(0 0 10px rgba(220, 232, 255, 0.45));
+}
+
 /* The greeting: the line under the clock. */
 #greeting {
   margin: 18px 0 0;

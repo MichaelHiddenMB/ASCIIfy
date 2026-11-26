@@ -67,8 +67,20 @@ export function initClock() {
       root.hidden = !settings.showClock;
       // The chosen color, for the clock and the greeting (see #clock in newtab.css).
       root.style.setProperty('--clock', settings.clockColor);
+      // A dark color (black) would vanish against the dark scenes, so it gets a light glow
+      // around it instead of the usual dark one (see #clock[data-dark] in newtab.css).
+      root.toggleAttribute('data-dark', isDark(settings.clockColor));
       lastKey = '';
       tick();
     },
   };
+}
+
+// Is a color like '#0b0d10' dark? Uses its brightness as the eye sees it (green looks
+// brightest, blue darkest).
+export function isDark(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  if (Number.isNaN(n)) return false;
+  const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b < 80;
 }

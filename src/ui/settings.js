@@ -10,6 +10,8 @@
 //   - a checkbox is drawn as [x] or [ ]
 //   - the theme list gets < and > arrows on either side that step through the themes
 // decorate() adds those pieces once; refreshOutputs() keeps the bars and numbers up to date.
+import { isDark } from './clock.js';
+
 const BAR = 12; // how many characters long a slider's bar is
 const FORMATS = {
   speed: (v) => `${v}x`,
@@ -49,7 +51,11 @@ export function initSettings({ scenes, onChange }) {
     }
     for (const bar of form.querySelectorAll('.bar')) bar.dataset.text = barText(bar.querySelector('input'));
     // A list of colors shows the chosen one's name in that color, as a preview.
-    for (const select of form.querySelectorAll('select[data-swatch]')) select.style.color = select.value;
+    // A dark one (black) gets a faint light outline, so its name still shows on the dark panel.
+    for (const select of form.querySelectorAll('select[data-swatch]')) {
+      select.style.color = select.value;
+      select.style.textShadow = isDark(select.value) ? '0 0 1px #fff, 0 0 3px rgba(255, 255, 255, 0.7)' : '';
+    }
   };
 
   let pending = {};
