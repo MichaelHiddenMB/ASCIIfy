@@ -18,11 +18,22 @@ let scene = null;
 // How wide each character cell is, in pixels. A scene can ask for its own size (its
 // `cellWidth`): winter uses smaller cells, so its mountains are drawn in finer detail.
 const CELL_WIDTH = 9;
+// The most cells a scene may have (a scene can set its own, `maxCells`). Drawing a frame takes
+// time for every cell, and zooming the page out makes the window bigger in page pixels: at 50%
+// zoom it's twice as wide and twice as tall, so it would hold four times as many cells and
+// every frame would take four times as long. So once a window would need more cells than
+// this, the cells get bigger instead: zooming out past that point leaves the scene the same.
+const MAX_CELLS = 20000;
+
+function cellWidthFor(w, h) {
+  const fit = Math.sqrt((w * h) / (1.45 * (scene.maxCells ?? MAX_CELLS))); // cells are 1.45 times taller than wide
+  return Math.max(scene.cellWidth ?? CELL_WIDTH, Math.ceil(fit));
+}
 
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, 2), scene.cellWidth ?? CELL_WIDTH);
+  renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, 2), cellWidthFor(w, h));
   scene.resize(w, h, renderer.cw, renderer.ch);
 }
 

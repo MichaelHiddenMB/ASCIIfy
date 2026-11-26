@@ -208,7 +208,7 @@ export class Renderer {
     this.width = width;
     this.height = height;
     this.dpr = dpr;
-    this.cw = clamp(Math.round(cellWidth), 5, 24);
+    this.cw = clamp(Math.round(cellWidth), 5, 48);
     this.ch = Math.round(this.cw * 1.45);
     this.cols = Math.ceil(width / this.cw);
     this.rows = Math.ceil(height / this.ch);

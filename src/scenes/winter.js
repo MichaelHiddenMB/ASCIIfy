@@ -51,6 +51,7 @@ export function createWinter() {
     // Smaller cells than the other themes (9 pixels wide): a big landscape like this looks
     // best drawn in finer detail, the way it does when you zoom the page out.
     cellWidth: 6,
+    maxCells: 26000, // more than the other themes (see MAX_CELLS in main.js): its cells are cheap to draw
     events: [],
     get time() { return time; },
 
