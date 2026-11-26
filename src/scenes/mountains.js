@@ -118,15 +118,27 @@ export function buildLand({ cols, rows, cw, ch, hr, W, H, seed }) {
     return shoreY(x) - H * (0.035 + 0.13 * (1 - a) ** 1.4) * (0.8 + 0.4 * noise1(x / (cw * 12), seed + 60));
   };
 
-  // The tall pines at the edges: where each one stands and how big it is.
+  // The pines: where each one stands and how big it is.
   const pines = [];
-  for (const [from, to, tallest] of [[0, 0.07, 0.42], [0.92, 1, 0.54]]) {
-    const count = 2 + Math.floor(r01(10 + from * 10) * 2);
+  // A cluster of tall ones at each edge of the screen, standing in front of everything; the
+  // ones nearest the edge are the tallest.
+  for (const [from, to, tallest] of [[0, 0.12, 0.44], [0.88, 1, 0.54]]) {
+    const count = 4 + Math.floor(r01(10 + from * 10) * 3);
     for (let k = 0; k < count; k++) {
-      const tall = H * tallest * (0.6 + 0.4 * hash3(k, 3, seed + from * 100));
-      const x = W * (from + (to - from) * hash3(k, 4, seed + from * 100));
+      const f = hash3(k, 4, seed + from * 100); // 0..1 across the cluster
+      const x = W * (from + (to - from) * f);
+      const edge = from === 0 ? 1 - f : f; // 1 at the screen's edge
+      const tall = H * tallest * (0.35 + 0.35 * edge + 0.3 * hash3(k, 3, seed + from * 100));
       pines.push({ x, top: shoreY(x) - tall, tall, wide: tall * 0.16 });
     }
+  }
+  // Smaller ones dotted along the forest at the feet of the slopes, poking up above it.
+  for (let u = 0.1; u < 0.9; u += 0.012 + 0.02 * hash3(Math.round(u * 1000), 5, seed)) {
+    if (u > leftEnd - 0.02 && u < rightEnd + 0.02) continue; // not in front of the big peak
+    if (hash3(Math.round(u * 1000), 6, seed) < 0.35) continue;
+    const x = W * u;
+    const tall = shoreY(x) - forestTop(x) + H * (0.02 + 0.045 * hash3(Math.round(u * 1000), 7, seed));
+    pines.push({ x, top: shoreY(x) - tall, tall, wide: tall * 0.17 });
   }
   // Is (x, y) inside a pine? A pine is a narrow cone made of tiers of drooping branches.
   const inPine = (x, y) => {
