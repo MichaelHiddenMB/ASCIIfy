@@ -30,6 +30,7 @@
 // dimmer: the mountains, the aurora's rays and the brighter stars. A few faint dashes mark
 // the crests of the little waves.
 import { Aurora } from './aurora.js';
+import { ShootingStars } from './meteors.js';
 import { clamp, hash3 } from './math.js';
 import { noise2 } from './noise.js';
 import { lineGlyph } from './renderer.js';
@@ -60,6 +61,7 @@ export class NightLake {
     this.hr = 0;
     this.stars = [];
     this.aurora = new Aurora(seed);
+    this.meteors = new ShootingStars();
     // Each cell's color is drawn as a sharp block instead of being blended smoothly into its
     // neighbours (see renderer.js), so the sky and lake are as crisp as the mountains.
     this.crisp = true;
@@ -142,6 +144,9 @@ export class NightLake {
     // ...with the aurora's light added in...
     this.aurora.paint(t, above, light, ray, land.kind, cols, hr, cw, ch, W, H);
     const glow = this.aurora.glow;
+    // ...and now and then a shooting star (meteors.js)...
+    this.meteors.update(t, W, H, hr, ch);
+    this.meteors.paint(above, glyph, glyphColor, land.kind, cols, hr, cw, ch, packStep);
     // ...and the land's own colors, lit by the aurora, where the mountains are.
     for (const i of land.cells) {
       const f = land.fill[i], s = land.snow[i], o = i * 3, g = (i % cols) * 3;
@@ -174,6 +179,7 @@ export class NightLake {
     // marks), and stars, which twinkle: each one's brightness drifts up and down at its own pace.
     for (let i = 0; i < hr * cols; i++) {
       const I = light[i], rs = ray[i];
+      if (glyph[i]) continue; // a shooting star is passing through
       if (I < 0.3 || rs < 0.4 || hash3(i, 0, this.seed) > 0.25 + rs * 0.6) continue;
       const k = i * 3;
       glyph[i] = (rs > 0.7 && I > 0.6 ? '|' : rs > 0.55 ? ':' : "'").charCodeAt(0);
