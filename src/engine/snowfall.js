@@ -17,6 +17,7 @@
 // A flake disappears where it reaches the ground at its own distance: far ones around the far
 // shore, nearer ones further down the lake, the nearest off the bottom of the screen. Then it
 // starts again at the top, somewhere new. There are many more far flakes than near ones.
+// The scene hears about each landing (`onLand`), so a flake landing on the lake can make a ripple.
 //
 // DRAWING. Far and middle flakes are drawn as cells, like the rest of the scene: the farthest
 // as a faint character on top of whatever is behind it (see Pen.speck in renderer.js), the
@@ -34,6 +35,7 @@ export class Snowfall {
     this.flakes = [];
     this.near = [];
     this.t = 0;
+    this.onLand = null; // optional: called with (x, y, z) when a flake reaches the ground on screen
     this.W = 0;
     this.H = 0;
   }
@@ -79,7 +81,10 @@ export class Snowfall {
       const f = this.flakes[k];
       f.y += f.speed * dt;
       f.x += (wind + f.sway * f.pace * Math.cos(this.t * f.pace + f.phase)) * f.scale * dt * 2;
-      if (f.y > f.floor || f.x < -out || f.x > this.W + out) this.flakes[k] = this.spawn();
+      if (f.y > f.floor || f.x < -out || f.x > this.W + out) {
+        if (f.y > f.floor && f.floor < this.H && this.onLand) this.onLand(f.x, f.floor, f.z);
+        this.flakes[k] = this.spawn();
+      }
     }
   }
 

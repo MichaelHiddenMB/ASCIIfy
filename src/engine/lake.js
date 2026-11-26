@@ -62,6 +62,8 @@ export class NightLake {
     this.stars = [];
     this.aurora = new Aurora(seed);
     this.meteors = new ShootingStars();
+    this.rings = []; // little ripple rings where snowflakes land (see addRing)
+    this.now = 0;
     // Each cell's color is drawn as a sharp block instead of being blended smoothly into its
     // neighbours (see renderer.js), so the sky and lake are as crisp as the mountains.
     this.crisp = true;
@@ -193,7 +195,9 @@ export class NightLake {
       glyphColor[s.i] = packStep(s.color[0] * k, s.color[1] * k, s.color[2] * k);
     }
 
+    this.now = t;
     this.reflect(t);
+    this.drawRings(t);
     this.mist(t);
   }
 
@@ -238,7 +242,7 @@ export class NightLake {
         for (let k = 0; k < 3; k++) {
           const water = LAKE_FAR[k] + (LAKE_NEAR[k] - LAKE_FAR[k]) * f;
           // A ripple's face tilted toward you catches a little more of the sky's light.
-          rgba[o + k] = (water * (1 - reflects) + (sum[k] / 3) * reflects * TINT[k]) * (1 + clamp(-gy * 2.5, -0.25, 0.4));
+          rgba[o + k] = (water * (1 - reflects) + (sum[k] / 3) * reflects * TINT[k]) * (1 + clamp(-gy * 4.5, -0.35, 0.7));
         }
         rgba[o + 3] = 255;
 
@@ -272,6 +276,42 @@ export class NightLake {
         }
         glyph[i] = g;
         glyphColor[i] = gc;
+      }
+    }
+  }
+
+  // A little ring of ripples spreading out from (x, y) (in pixels), `size` pixels across at
+  // its widest: where a snowflake lands on the lake.
+  addRing(x, y, size) {
+    if (this.rings.length > 120) return;
+    this.rings.push({ x, y, size, born: this.now, life: 0.8 + size / 30 });
+  }
+
+  // The rings: each is an oval (the water is seen from the side, so a round ring looks
+  // squashed flat) that grows outward and fades as it goes. The cells along its edge catch a
+  // little more light, so it shows as a faint bright oval on the water.
+  drawRings(t) {
+    const { cols, rows, cw, ch, rgba, land } = this;
+    this.rings = this.rings.filter((g) => t - g.born < g.life && t >= g.born);
+    for (const g of this.rings) {
+      const f = (t - g.born) / g.life; // 0 when it starts, 1 when it's gone
+      const rx = Math.max(cw * 0.9, g.size * (0.25 + 0.75 * Math.sqrt(f)) * 0.5); // at least a cell, so far ones still glint
+      const ry = rx / 3.2; // squashed flat by the low viewing angle
+      const strength = 0.6 * (1 - f) ** 1.5;
+      const c0 = Math.max(0, Math.floor((g.x - rx * 1.4) / cw)), c1 = Math.min(cols - 1, Math.floor((g.x + rx * 1.4) / cw));
+      const r0 = Math.max(0, Math.floor((g.y - ry * 1.4 - ch) / ch)), r1 = Math.min(rows - 1, Math.floor((g.y + ry * 1.4 + ch) / ch));
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          if (r < land.shore[c]) continue;
+          const dx = ((c + 0.5) * cw - g.x) / rx, dy = ((r + 0.5) * ch - g.y) / Math.max(ry, ch * 0.5);
+          const d = Math.sqrt(dx * dx + dy * dy);
+          const k = strength * Math.exp(-(((d - 1) / 0.35) ** 2));
+          if (k < 0.02) continue;
+          const o = (r * cols + c) * 4;
+          rgba[o] += (190 - rgba[o]) * k;
+          rgba[o + 1] += (205 - rgba[o + 1]) * k;
+          rgba[o + 2] += (235 - rgba[o + 2]) * k;
+        }
       }
     }
   }

@@ -39,6 +39,13 @@ export function createWinter(options = {}) {
   let nextRise = rand(3, 8);
   const snowfall = new Snowfall();
   let snowing = Boolean(options.snow);
+  // A snowflake landing on the lake makes a tiny ripple: smaller and fainter the further away
+  // it lands (z is its nearness, 0 far .. 1 near), the way everything shrinks with distance.
+  snowfall.onLand = (x, y, z) => {
+    if (!onLake(x, y, 1)) return;
+    lake.addRing(x, y, 10 + 34 * z * z);
+    water.disturb(x, y, 0.15 + 0.4 * z, 0.6 + 0.8 * z); // and a little wobble in the reflection
+  };
 
   // Is (x, y) on the water, at least `margin` rows out from the shore?
   function onLake(x, y, margin = 0) {
